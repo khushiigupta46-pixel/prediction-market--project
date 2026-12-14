@@ -1,0 +1,156 @@
+---
+title: "Can Prediction Markets Accurately Forecast Election Outcomes?"
+format: dashboard
+server: shiny
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| context: setup
+library(tidyverse)
+library(shiny)
+data<-read_csv("polymarket_data_final.csv")
+data_long <- data |> pivot_longer(cols=c(price_1week,price_2week, price_1month),
+names_to="horizon",values_to="price") |>
+  mutate(horizon=factor(horizon,
+levels=c("price_1month","price_2week","price_1week"),
+  labels=c("1 Month", "2 Weeks","1 Week")),
+error=(price-outcome)^2)
+```
+
+# {.sidebar}
+
+We are looking at 2,507 resolved election-related markets from Polymarket to see how accurate their predictions are.
+
+```{r}
+selectInput("horizon","Prediction horizon:",
+choices=c("1 Month","2 Weeks","1 Week"),selected="1 Week")
+
+selectInput("comparison", "Compare time periods:",
+  choices=c("1 Month to 1 Week","1 Month to 2 Weeks",
+"2 Weeks to 1 Week"))
+selectInput("event","Select an event:",choices=sort(unique(data$event_slug)))
+```
+
+# Prediction Accuracy
+## Row
+### Accuracy Over Time
+```{r}
+plotOutput("accuracy")
+```
+
+### Trading Volume and Accuracy
+```{r}
+plotOutput("volume")
+```
+
+# Probability Distribution
+## Row
+### Distribution of Probabilities
+
+```{r}
+plotOutput("distribution")
+```
+
+### Change in Probabilities
+```{r}
+plotOutput("changes")
+```
+
+# Calibration
+## Row
+
+### Predicted vs Actual Outcomes
+```{r}
+plotOutput("calibration")
+```
+
+### Accuracy by Probability Group
+
+```{r}
+plotOutput("probability_accuracy")
+```
+
+# Related Markets
+## Row
+### Predictions Within an Event
+
+```{r}
+plotOutput("events")
+```
+
+```{r}
+#| context: server
+selected_data<-reactive({
+data_long |> filter(horizon==input$horizon)})
+
+output$accuracy <- renderPlot({
+  data_long |> group_by(horizon) |>
+summarize(brier_score=mean(error)) |>
+ggplot(aes(x=horizon,y=brier_score,group=1))+
+  geom_line(color="blue",linewidth=1)+
+geom_point(color="red",size=3)+
+    labs(title="Prediction Accuracy Over Time",
+subtitle="Lower Brier score means lower prediction error",
+x="Prediction Horizon",y="Mean Brier Score")+
+  theme_minimal()})
+output$volume<-renderPlot({
+selected_data() |> ggplot(aes(x=total_vol,y=error))+
+    geom_point(alpha=.5,color="blue") +
+geom_smooth(method="lm")+ scale_x_log10()+
+labs(title="Trading Volume vs Prediction Error",
+  subtitle=input$horizon,x="Trading Volume (log scale)",
+y="Squared Error")+theme_minimal()})
+
+output$distribution <- renderPlot({
+  selected_data() |> ggplot(aes(x=price))+
+geom_histogram(binwidth=0.05,fill="blue",color="yellow")+
+  labs(title="Distribution of Predicted Probabilities",subtitle=input$horizon,
+x="Probability",y="Number of Markets")+
+theme_minimal()})
+output$changes<-renderPlot({
+data |> mutate(change=case_when(
+input$comparison=="1 Month to 1 Week"~price_1week-price_1month,
+  input$comparison=="1 Month to 2 Weeks" ~ price_2week-price_1month,
+input$comparison=="2 Weeks to 1 Week"~price_1week-price_2week)) |>
+ggplot(aes(x=change,fill=factor(outcome)))+
+    geom_histogram(binwidth=.05,position="identity",alpha=.5)+
+scale_fill_manual(values=c("red","blue"),labels=c("No","Yes"))+
+  labs(title="Change in Predicted Probabilities",
+subtitle=input$comparison,x="Probability Change",
+ y="Number of Markets",fill="Outcome")+theme_minimal()})
+  
+output$calibration <-renderPlot({
+selected_data() |> mutate(probability_group=cut(price,breaks=seq(0,1,.1),
+include.lowest=TRUE)) |> group_by(probability_group) |>
+  summarize(predicted=mean(price),actual=mean(outcome)) |>
+ggplot(aes(x=predicted,y=actual))+
+geom_point(color="blue",size=3)+geom_line(color="blue")+
+  geom_abline(slope=1,intercept=0,linetype="dashed")+
+coord_equal(xlim=c(0,1),ylim=c(0,1))+
+ labs(title="Calibration Plot",subtitle=input$horizon,
+x="Predicted Probability",y="Actual Outcome Frequency")+
+theme_minimal()})
+
+output$probability_accuracy<-renderPlot({
+  selected_data() |>
+mutate(probability_group=cut(price,breaks=seq(0,1,0.1),include.lowest=TRU))|>
+group_by(probability_group) |> summarize(brier_score=mean(error))|>
+    ggplot(aes(x=probability_group,y=brier_score))+
+geom_col(fill="blue")+
+labs(title="Brier Score by Probability Group",
+  subtitle=input$horizon,x="Probability Group",y="Mean Brier Score")+
+theme_minimal()+theme(axis.text.x=element_text(angle=45,hjust=1))})
+
+output$events <- renderPlot({
+data_long |> filter(event_slug==input$event)|>
+  ggplot(aes(x=horizon,y=price,color=question,group=id))+
+geom_line(linewidth=1)+geom_point(size=2)+
+    labs(title="Predictions Across Related Markets",subtitle=input$event,
+x="Prediction Horizon",y="Probability",color="Market")+
+theme_minimal()+
+  theme(legend.position="bottom")})
+```
