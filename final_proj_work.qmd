@@ -9,6 +9,7 @@ editor_options:
 # libraries and data
 library(tidyverse)
 library(ggplot2)
+library(mosaic)
 data <- read_csv("polymarket_data_final.csv")
 ```
 
@@ -38,8 +39,25 @@ data_long <- data |>
 
 
 ```{r}
-data_long
+data_long |>
+  filter(outcome == 0) |>
+  group_by(horizon) |>
+  summarize(median_price = median(price)) |>
+  ggplot(aes(x = horizon, y = median_price)) +
+  geom_point() +
+  geom_line(aes(group = 1))
 ```
+
+```{r}
+data_long |>
+  filter(outcome == 1) |>
+  group_by(horizon) |>
+  summarize(median_price = median(price)) |>
+  ggplot(aes(x = horizon, y = median_price)) +
+  geom_point(color = "green") +
+  geom_line(aes(group = 1), color = "green")
+```
+
 
 
 Visualization #1
@@ -76,6 +94,15 @@ data |>
        y = "Outcome Frequency") +
 theme_minimal()
 ```
+
+```{r}
+data |>
+  ggplot(aes(x = total_vol)) +
+  geom_histogram(bins = 100)
+
+fav_stats(data$total_vol)
+```
+
 
 Visualization #3
 

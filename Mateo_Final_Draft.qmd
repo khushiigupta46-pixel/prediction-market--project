@@ -32,15 +32,18 @@ data_long <- data |>
 
 ```{r}
 checkboxGroupInput("horizon1", 
-                   "Prediction Horizon:", 
+                   "Prediction horizon:", 
                    choices = c("1 Month","2 Weeks", "1 Week"), 
                    selected = "1 Week")
 
 sliderInput("bins1",
-            "Number of Bins:",
+            "Number of bins:",
             min = 5,
-            max = 60,
-            value = 30)
+            max = 40,
+            value = 20)
+
+sliderInput("b_width1", label = "Bandwidth adjustment:",
+              min = 0.2, max = 2, value = 1, step = 0.2)
 ```
 
 ## Row
@@ -63,8 +66,8 @@ checkboxGroupInput("horizon2",
 
 sliderInput("volThresh2",
             "Volume Threshold:",
-            min = 155.08,
-            max = 1531479000,
+            min = 155,
+            max = 50000,
             value = 1000)
 ```
 
@@ -76,6 +79,25 @@ sliderInput("volThresh2",
 plotOutput("calibration")
 ```
 
+# Convergence
+
+## {.sidebar}
+
+```{r}
+sliderInput("volThresh3",
+            "Volume Threshold:",
+            min = 155,
+            max = 50000,
+            value = 1000)
+```
+
+## Row
+
+### Convergence Plot by Outcome
+
+```{r}
+plotOutput("convergence")
+```
 
 ```{r}
 #| context: server
@@ -87,6 +109,7 @@ output$distributions <- renderPlot({
     filter(horizon %in% input$horizon1) |>
     ggplot(aes(x = price, fill = factor(outcome))) +
     geom_histogram(aes(y = after_stat(density)), position = "identity", alpha = 0.5, bins = input$bins1) +
+    geom_density(aes(color = factor(outcome)), fill = NA, linewidth = 1, adjust = input$b_width1, show.legend = FALSE) +
     labs(title =  "Predicted Probability by Final Outcome",
          x  = "Predicted Probability", 
          y = "Density",
@@ -111,6 +134,26 @@ output$calibration <- renderPlot({
     labs(title = "Calibration Plot",
        x = "Predicted Probability",
        y = "Outcome Frequency") +
+    theme_minimal()
+})
+
+# Convergence Visualizations
+
+output$convergence <- renderPlot({
+  data_long |>
+    filter(total_vol > input$volThresh3) |>
+    group_by(outcome, horizon) |>
+    summarize(median_price = median(price)) |>
+    ggplot(aes(x = horizon, y = median_price, color = factor(outcome), group = factor(outcome))) +
+    geom_point() +
+    geom_line() +
+    labs(
+      title = "Predicted Probability by Horizon and Outcome",
+      x = "Horizon",
+      y = "Median Predicted Probability",
+      color = "Outcome"
+    ) +
+    scale_fill_discrete(labels = c("No", "Yes")) +
     theme_minimal()
 })
 ```
