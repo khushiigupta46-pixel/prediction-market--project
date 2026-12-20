@@ -1,0 +1,117 @@
+---
+title: "Can Prediction Markets Accurately Forecast Election Outcomes?"
+format: dashboard
+server: shiny
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| context: setup
+library(tidyverse)
+library(shiny)
+
+data <- read_csv("polymarket_data_final.csv")
+
+data_long <- data |> 
+  pivot_longer(cols = c(price_1week,price_2week, price_1month),
+  names_to = "horizon",
+  values_to = "price") |>
+  mutate(horizon = factor(horizon,
+                         levels=c("price_1month","price_2week","price_1week"),
+                         labels=c("1 Month", "2 Weeks","1 Week")),
+          error=(price-outcome)^2
+        )
+```
+
+# Discrimination
+
+## {.sidebar}
+
+```{r}
+checkboxGroupInput("horizon1", 
+                   "Prediction Horizon:", 
+                   choices = c("1 Month","2 Weeks", "1 Week"), 
+                   selected = "1 Week")
+
+sliderInput("bins1",
+            "Number of Bins:",
+            min = 5,
+            max = 60,
+            value = 30)
+```
+
+## Row
+
+### Probability Distribution by Final Outcome
+
+```{r}
+plotOutput("distributions")
+```
+
+# Calibration
+
+## {.sidebar}
+
+```{r}
+checkboxGroupInput("horizon2", 
+                   "Prediction Horizon:", 
+                   choices = c("1 Month","2 Weeks", "1 Week"), 
+                   selected = "1 Week")
+
+sliderInput("volThresh2",
+            "Volume Threshold:",
+            min = 155.08,
+            max = 1531479000,
+            value = 1000)
+```
+
+## Row
+
+### Calibration Plot
+
+```{r}
+plotOutput("calibration")
+```
+
+
+```{r}
+#| context: server
+
+# Discrimination Visualization
+
+output$distributions <- renderPlot({
+  data_long |>
+    filter(horizon %in% input$horizon1) |>
+    ggplot(aes(x = price, fill = factor(outcome))) +
+    geom_histogram(aes(y = after_stat(density)), position = "identity", alpha = 0.5, bins = input$bins1) +
+    labs(title =  "Predicted Probability by Final Outcome",
+         x  = "Predicted Probability", 
+         y = "Density",
+         fill = "Outcome") +
+    scale_fill_discrete(labels = c("No", "Yes")) +
+    theme_minimal()
+})
+
+# Calibration Visualization
+
+output$calibration <- renderPlot({
+  data_long |>
+    filter(horizon %in% input$horizon2 & total_vol > input$volThresh2) |>
+    mutate(probability_group = cut(price, breaks=seq(0, 1, .1), include.lowest=TRUE)) |>
+    group_by(probability_group) |>
+    summarize(predicted = mean(price), actual = mean(outcome)) |>
+    ggplot(aes(x = predicted, y = actual))+
+    geom_point(color = "blue", size=3) + 
+    geom_line(color = "blue")+
+    geom_abline(slope = 1, intercept = 0, linetype = "dashed")+
+    coord_equal(xlim = c(0,1), ylim = c(0, 1))+
+    labs(title = "Calibration Plot",
+       x = "Predicted Probability",
+       y = "Outcome Frequency") +
+    theme_minimal()
+})
+```
+

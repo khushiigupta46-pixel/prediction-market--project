@@ -1,0 +1,83 @@
+---
+title: "Mateo-FinalProjWork"
+format: html
+editor_options: 
+  chunk_output_type: console
+---
+
+```{r}
+# libraries and data
+library(tidyverse)
+library(ggplot2)
+data <- read_csv("polymarket_data_final.csv")
+```
+
+```{r}
+# data preview
+
+head(data)
+
+dim(data)
+
+colnames(data)
+```
+
+
+```{r}
+data_long <- data |> 
+  pivot_longer(cols = c(price_1week,price_2week, price_1month),
+  names_to = "horizon",
+  values_to = "price") |>
+  mutate( horizon = factor(horizon,
+                         levels=c("price_1month","price_2week","price_1week"),
+                         labels=c("1 Month", "2 Weeks","1 Week")),
+          error=(price-outcome)^2
+        )
+
+```
+
+
+```{r}
+data_long
+```
+
+
+Visualization #1
+
+```{r}
+time <- "1 Week"
+ggplot(data, aes(x = price_1month, fill = factor(outcome))) +
+  geom_histogram(aes(y = after_stat(density)), position = "identity", alpha = 0.5, bins = 15) +
+  labs(title = 
+         str_c("Predicted Probability by Final Outcome ", "(", time, ")"),
+         x  = "Predicted Probability", 
+         y = "Density",
+         fill = "Outcome") +
+  scale_fill_discrete(labels = c("No", "Yes")) +
+  theme(panel.grid.major = element_blank()) +
+  theme_minimal()
+```
+
+Visualization #2
+
+```{r}
+time <- "1 Week"
+data |>
+  mutate(probability_group = cut(price_1week, breaks=seq(0, 1, .1), include.lowest=TRUE)) |>
+  group_by(probability_group) |>
+  summarize(predicted = mean(price_1week), actual = mean(outcome)) |>
+  ggplot(aes(x = predicted, y = actual))+
+  geom_point(color = "blue", size=3) + 
+  geom_line(color = "blue")+
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed")+
+  coord_equal(xlim = c(0,1), ylim = c(0, 1))+
+  labs(title = str_c("Calibration Plot ", "(", time, ")"),
+       x = "Predicted Probability",
+       y = "Outcome Frequency") +
+theme_minimal()
+```
+
+Visualization #3
+
+
+
