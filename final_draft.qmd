@@ -139,7 +139,8 @@ Our dataset contains 2,507 resolved election-related markets and eight variables
 
 ::: {.card title="Distribution of Predicted Probabilities"}
 
-Distribution of Predicted Probabilities intro
+The following graph shows the distribution of predicted probabilities for the selected time horizons, colored by the final outcome. This analyzes prediction discrimination, meaning how efficient a model is at separating different outcomes, across time horizons. A good forecast would yield a higher density near 1 for events that occur and a higher density near 0 for events that do not occur.
+
 :::
 
 ## Row {height=650px}
@@ -186,7 +187,7 @@ plotOutput("distribution_plot", height = "570px")
 
 ::: {.card title="Interpretation"}
 
-Need to interpret the distributions here.
+Polymarket forecasts seem to be quite efficient at differentiating outcomes that happened from those who didn't happen. Events that occured have a strong left skewed probability distribution, while events that did occur have a strong right skewed probability distribution, relatively independent of time horizon. It is interesting to note that these distributions remain relatively consistent across horizons, meaning predictions do not improve greatly as events near. Another interesting finding is that events that occurred tend to have more tail density than events that did not occur. In other words, there seems to be more events predicted to be unlikely that happen (false negative) compared to events predicted to be likely that do not happen (false positive).
 
 :::
 
@@ -196,7 +197,7 @@ Need to interpret the distributions here.
 
 ::: {.card title="Calibration of Predicted Probabilities"}
 
-Calibration plot intro
+The following graph maps Polymarket's predicted probabilities to the actual frequency in which those events occurred. An ideal forecast would perfectly follow the dotted-line. In other words, perfect forecasts would observe that events predicted to have probability X would occur X% of the time. We would also expect the calibration of forecasts to improve as we approach the event. Events with larger trading volume would be expected to be better calibrated by the Law of Large Numbers. However, one of the main critiques of prediction markets is the actual independence of predictions. We are thus interested in seeing if calibration is actually improved by increased trading volume.
 
 :::
 
@@ -238,7 +239,7 @@ plotOutput("calibration_plot", height = "570px")
 
 ::: {.card title="Interpretation"}
 
-Need to interpret the calibration graph here.
+While calibration seems quite good throughout, there seems to be a slight decline with increased volume! This is a very interesting finding, since this suggests that larger trading volume decreases the accuracy of predictions. The Law of Large Numbers would suggest the opposite, meaning that lack true independence of trades may be a big issue. It is possible that more common trading events have more media coverage, causing many trades to be dependent upon the same information. For example, many trades surrounding the presidential election may be influenced by the same news channel. If this channel's predictions are wrong, this can lead to a mis-calibration. There seems to be minimal effect associated with time horizon, which is also quite surprising.
 
 :::
 
