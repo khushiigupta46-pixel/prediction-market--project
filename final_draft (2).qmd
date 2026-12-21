@@ -1,0 +1,448 @@
+---
+title: "Predicting Elections"
+server: shiny
+format:
+  dashboard:
+    theme: flatly
+    scrolling: true
+execute:
+  echo: false
+  warning: false
+  message: false
+include-in-header:
+  text: |
+    <style>
+    .navbar {
+      min-height: 70px;
+    }
+    .navbar-brand {
+      font-size: 26px;
+      font-weight: 600;
+    }
+    .navbar .nav-link {
+      font-size: 18px;
+    }
+    .card-header {
+      background-color: #909CC2;
+      color: #0D1821;
+      font-weight: 600;
+    }
+    </style>
+---
+
+```{r}
+#| context: setup
+
+library(tidyverse)
+library(shiny)
+
+data <- read_csv("polymarket_data_final.csv")
+
+data_long <- data |> 
+  pivot_longer(cols = c(price_1week, price_2week, price_1month),
+               names_to = "horizon",
+               values_to = "price") |>
+  mutate(horizon = factor(horizon,
+                         levels = c("price_1month", "price_2week", "price_1week"),
+                         labels = c("30 Days", "14 Days", "7 Days")),
+         actual = factor(outcome,
+                         levels = c(0, 1),
+                         labels = c("Did Not Occur", "Occurred")),
+         error = (price-outcome)^2) |>
+  filter(!is.na(price), outcome %in% c(0, 1))
+```
+
+# Overview
+
+## Row {height=400px}
+
+### Column {width=65%}
+
+::: {.card title="Introduction and Motivation" fill="true"}
+
+In recent years, prediction markets such as Kalshi and Polymarket have gained popularity as an alternative way to forecast future events, including elections. These platforms allow individuals to trade shares based on expected outcomes. A winning share pays \$1, allowing its market price to be interpreted as a probability of the outcome occurring.
+
+Economic and financial theory suggests that prediction markets can aggregate information from individuals to generate collective forecasts. However, whether these forecasts are reliable remains an open question. Factors such as participant bias, inaccurate information, and trading behavior may influence market prices and affect prediction accuracy.
+
+We are interested in exploring whether prediction markets accurately forecast election-related outcomes, how their predictions evolve as new information becomes available, and whether greater trading activity is associated with better forecasts. Using historical data from Polymarket, we explore these questions by comparing market-implied probabilities with actual outcomes.
+
+:::
+
+### Column {width=35%}
+
+::: {.card title="Research Questions" fill="true"}
+
+Using data from 2,507 resolved election-related markets on Polymarket, we aim to explore the following research questions:
+
+1. How do market-implied probabilities differ between outcomes that occurred and those that did not?
+
+2. How closely do predicted probabilities correspond to actual outcome frequencies?
+
+3. How does prediction accuracy vary across forecast horizons and trading volumes?
+
+:::
+
+## Row {.flow}
+
+### Column {width=30%}
+
+::: {.valuebox color="#BFCC94"}
+
+[Resolved Markets]{style="font-size: 30px; display: block; line-height: 1;"}
+
+[2,507]{style="font-size: 30px; font-weight: 600; display: block; line-height: 1; margin-top: -4px;"}
+
+:::
+
+::: {.valuebox color="#BFCC94"}
+
+[Forecast Days]{style="font-size: 30px; display: block; line-height: 1;"}
+
+[30 · 14 · 7]{style="font-size: 30px; font-weight: 600; display: block; line-height: 1; margin-top: -4px;"}
+
+:::
+
+::: {.valuebox color="#BFCC94"}
+
+[Market Outcomes]{style="font-size: 30px; display: block; line-height: 1;"}
+
+[Yes / No]{style="font-size: 30px; font-weight: 600; display: block; line-height: 1; margin-top: -4px;"}
+
+:::
+
+### Column {width=70%}
+
+::: {.card title="About the Data" fill="true"}
+
+Our dataset was originally acquired from [Polymarket](https://polymarket.com/) as part of Mini-Project 2 using the `polymarketR` package. We used `tidyverse` and `lubridate` for data cleaning and wrangling.
+
+On Polymarket, an event may contain multiple related markets, while each market represents an individual binary question with a Yes or No outcome.
+
+Our dataset contains 2,507 resolved election-related markets and eight variables.
+
+**Variable Descriptions**
+
+| Variable | Description |
+|---|---|
+| `id` | Unique market identifier |
+| `event_slug` | Identifier grouping related markets |
+| `question` | Market question |
+| `total_vol` | Total trading volume over the market's lifetime |
+| `outcome` | Actual outcome: Yes (1) or No (0) |
+| `price_1month`, `price_2week`, `price_1week` | Market-implied probabilities approximately 30, 14, and 7 days before the market end date, respectively. |
+
+:::
+
+# Distribution
+
+## Row {.flow}
+
+::: {.card title="Distribution of Predicted Probabilities"}
+
+The following graph shows the distribution of predicted probabilities for the selected time horizons, colored by the final outcome. This analyzes predictive discrimination, meaning how well forecasts distinguish between different outcomes across time horizons. A good forecast would yield a higher density near 1 for events that occur and a higher density near 0 for events that do not occur.
+:::
+
+## Row {height=650px}
+
+### Column {width=20%}
+
+::: {.card title="Controls" fill="false"}
+
+```{r}
+tagList(
+  checkboxGroupInput("dist_horizon",
+                     "Forecast Horizon:",
+                     choices = c("30 Days", "14 Days", "7 Days"),
+                     selected = "7 Days"),
+  sliderInput("bins",
+              "Number of Bins:",
+              min = 5,
+              max = 60,
+              value = 30),
+  sliderInput("bandwidth",
+              "Bandwidth Adjustment:",
+              min = 0.2,
+              max = 2,
+              value = 1,
+              step = 0.2))
+```
+
+:::
+
+### Column {width=80%}
+
+::: {.card title="Probability Distribution by Final Outcome"}
+
+```{r}
+plotOutput("distribution_plot", height = "570px")
+```
+
+:::
+
+## Row {.flow}
+
+::: {.card title="Interpretation"}
+
+Polymarket forecasts seem to be quite effective at differentiating outcomes that happened from those that didn't happen. Events that occurred have a strongly left-skewed probability distribution, while events that did not occur have a strongly right-skewed probability distribution. It is interesting to note that these distributions appear relatively consistent across the displayed forecast horizon selections, suggesting that predictive discrimination is already strong at earlier horizons. Another interesting finding is that events that occurred appear to have greater density toward the opposite tail. In other words, some events predicted to be unlikely eventually occurred, despite being assigned low probabilities.
+
+:::
+
+# Calibration
+
+## Row {.flow}
+
+::: {.card title="Calibration of Predicted Probabilities"}
+
+The following graph maps Polymarket's predicted probabilities to the actual frequency in which those events occurred. An ideal forecast would perfectly follow the dotted-line. In other words, perfect forecasts would observe that events predicted to have probability X would occur X% of the time. We would also expect the calibration of forecasts to improve as we approach the event. Events with larger trading volume would be expected to be better calibrated by the Law of Large Numbers. However, one of the main critiques of prediction markets is the actual independence of predictions. We are thus interested in seeing if calibration is actually improved by increased trading volume.
+
+:::
+
+## Row {height=650px}
+
+### Column {width=20%}
+
+::: {.card title="Controls" fill="false"}
+
+```{r}
+tagList(
+  checkboxGroupInput("cal_horizon",
+                     "Forecast Horizon:",
+                     choices = c("30 Days", "14 Days", "7 Days"),
+                     selected = "7 Days"),
+  sliderInput("cal_volume",
+              "Minimum Trading Volume:",
+              min = 0,
+              max = 50000,
+              value = 1000,
+              step = 1000))
+```
+
+:::
+
+### Column {width=80%}
+
+::: {.card title="Calibration Plot"}
+
+```{r}
+plotOutput("calibration_plot", height = "570px")
+```
+
+:::
+
+## Row {.flow}
+
+::: {.card title="Interpretation"}
+
+While calibration seems quite good throughout, there seems to be a slight decline with increased volume! This is a very interesting finding, since this suggests that larger trading volume decreases the accuracy of predictions. The Law of Large Numbers would suggest the opposite, meaning that lack true independence of trades may be a big issue. It is possible that more common trading events have more media coverage, causing many trades to be dependent upon the same information. For example, many trades surrounding the presidential election may be influenced by the same news channel. If this channel's predictions are wrong, this can lead to a mis-calibration. There seems to be minimal effect associated with time horizon, which is also quite surprising.
+
+:::
+
+# Convergence of Predicted Probabilities
+
+## Row {height=360px}
+
+::: {.card title="Convergence of Predicted Probabilities"}
+
+As markets approach their resolution dates, new information becomes available, which may help traders make more accurate predictions. Ideally, predicted probabilities should move toward 100% for events that eventually occur and toward 0% for events that do not occur.
+
+This visualization examines the median predicted probabilities at 30, 14, and 7 days before market resolution, grouped by actual outcome. The trading volume slider allows users to explore how this pattern changes when markets with lower trading volumes are excluded.
+
+To evaluate predictive performance across different time horizons, we use two complementary measures:
+
+- Brier Score: Measures the average squared difference between predicted probabilities and actual outcomes. Lower scores indicate more accurate probability forecasts, with 0 representing perfect predictions.
+
+- Area Under the Curve (AUC): Measures how well predicted probabilities distinguish between events that occur and events that do not occur. Higher scores indicate better discrimination, with 0.5 representing random discrimination and 1 representing perfect discrimination.
+
+:::
+
+## Row {height=650px}
+
+### Column {width=20%}
+
+::: {.card title="Controls" fill="false"}
+
+```{r}
+sliderInput("volThresh3",
+            "Minimum Trading Volume:",
+            min = 0,
+            max = 50000,
+            value = 1000,
+            step = 1000)
+```
+
+:::
+
+### Column {width=80%}
+::: {.card title="Convergence Plot by Outcome"}
+
+```{r}
+plotOutput("convergence_plot", height = "570px")
+```
+:::
+
+## Row {.flow}
+
+::: {.card title="Brier Score"}
+
+Lower scores indicate better prediction accuracy.
+
+```{r}
+tableOutput("brier_score")
+```
+
+:::
+
+::: {.card title="AUC"}
+
+Higher scores indicate better discrimination.
+
+```{r}
+tableOutput("auc_score")
+```
+
+:::
+
+## Row {.flow}
+
+::: {.card title="Interpretation"}
+Predicted probabilities move closer to their actual outcomes as markets approach their end dates. At a minimum trading volume threshold of 1,000, the median probability increases from 94.1% to 95.5% for events that occurred and decreases from 3.6% to 2.6% for events that did not occur. The decreasing Brier score and increasing AUC further indicate improved predictive performance over time. However, at the higher trading volume thresholds examined, Brier scores are higher and AUC values are lower, suggesting that greater trading activity does not necessarily correspond to better predictions. This may be because more competitive or uncertain events attract greater trading activity. However, increasing the minimum trading volume also changes which markets are included in the analysis.
+:::
+
+# Conclusion
+
+## Row {height=150px}
+
+::: {.card title="Conclusion"}
+
+Our analysis shows that Polymarket is generally effective at predicting election-related outcomes. Events that occurred were usually assigned high probabilities, while events that did not occur were assigned low probabilities. Predicted probabilities also closely matched how often events actually occurred. Predictions became more accurate as markets approached their end dates, although they were already performing well 30 days in advance. Interestingly, higher trading volume was not necessarily associated with better predictions. Overall, prediction markets can be useful forecasting tools, but their accuracy may vary across markets.
+:::
+
+## Row {.flow}
+
+::: {.card title="Limitations"}
+
+Prediction market participants may not represent the general population, meaning market prices could reflect the biases or opinions of a particular group. Related markets may involve the same election or candidate, making their outcomes and prediction errors statistically dependent. Missing historical price data may also result in different sample sizes across forecast horizons. Additionally, total trading volume includes activity throughout a market's lifetime rather than only before each prediction, limiting our understanding of its relationship with prediction accuracy. Finally, market end dates may differ from actual election dates, meaning forecast horizons may not reflect the exact time remaining before an election.
+
+:::
+
+::: {.card title="Future Directions"}
+
+Future research could compare prediction markets with traditional polling methods to determine which provides more accurate election forecasts. It could also examine different election cycles, types of election markets, and platforms such as Kalshi to determine whether the findings remain consistent. Analyzing trading volume before each forecast horizon could provide a better understanding of its relationship with prediction accuracy. Additionally, future studies could explore how political debates, news announcements, and polling releases influence predicted probabilities.
+
+:::
+
+## Row {.flow}
+
+::: {.card title="Source Code and References"}
+
+**Data source:** [Polymarket](https://polymarket.com/)
+
+**Code:** [GitHub Repository](https://github.com/khushiigupta46-pixel/prediction-market--project)
+
+**Authors:** Mateo Ormaza and Khushi Kumari
+
+:::
+
+```{r}
+#| context: server
+
+# Distribution Visualization
+
+output$distribution_plot <- renderPlot({
+  data_long |>
+    filter(horizon %in% input$dist_horizon) |>
+    ggplot(aes(x = price, fill = actual)) +
+    geom_histogram(aes(y = after_stat(density)), position = "identity", alpha = 0.5, bins = input$bins) +
+    geom_density(aes(color = actual), fill = NA, linewidth = 1, adjust = input$bandwidth, show.legend = FALSE) +
+    labs(
+         x = "Predicted Probability",
+         y = "Density",
+         fill = "Outcome") +
+    scale_fill_manual(values = c("Did Not Occur" = "#2E294E",
+                                 "Occurred" = "#BFCC94")) +
+    scale_color_manual(values = c("Did Not Occur" = "#2E294E",
+                                  "Occurred" = "#738B40")) +
+    theme_minimal()})
+
+# Calibration Visualization
+output$calibration_plot <- renderPlot({
+  selected <- data_long |>
+    filter(horizon %in% input$cal_horizon,
+           total_vol >= input$cal_volume)
+  validate(need(nrow(selected) > 0, "No markets match the selected filters."))
+
+  selected |>
+    mutate(probability_group = cut(
+      price,
+      breaks = seq(0, 1, 0.1),
+      include.lowest = TRUE)) |>
+    group_by(horizon, probability_group) |>
+    summarize(
+      predicted = mean(price),
+      observed = mean(outcome),
+      .groups = "drop") |>
+    ggplot(aes(x = predicted, y = observed,
+               color = horizon, group = horizon)) +
+    geom_abline(slope = 1, intercept = 0,
+                linetype = "dashed",
+                color = "red",
+                linewidth = 1) +
+    geom_line(linewidth = 1.5) +
+    geom_point(size = 4) +
+    scale_color_manual(
+      values = c("30 Days" = "#909CC2",
+                 "14 Days" = "#738B40",
+                 "7 Days" = "#344966")) +
+    coord_cartesian(xlim = c(0, 1), ylim = c(0, 1)) +
+    scale_x_continuous(labels = scales::label_percent()) +
+    scale_y_continuous(labels = scales::label_percent()) +
+    labs(
+      x = "Predicted Probability",
+      y = "Actual Outcome Frequency",
+      color = "Forecast Horizon") +
+    theme_minimal(base_size = 16) +
+    theme(legend.position = "bottom")})
+
+
+# Convergence Visualization
+output$convergence_plot <- renderPlot({
+  data_long |>
+    filter(total_vol > input$volThresh3) |>
+    group_by(actual, horizon) |>
+    summarize(median_price = median(price)) |>
+    ggplot(aes(x = horizon, y = median_price, 
+               color = actual, group = actual)) +
+    geom_point(size = 4) +
+    geom_line(linewidth = 1.5) +
+    geom_text(aes(label = scales::percent(median_price, accuracy = 0.1)),
+              vjust = -1, size = 5, show.legend = FALSE) +
+    labs(
+      x = "Time Before Market End",
+      y = "Median Predicted Probability",
+      color = "Outcome" ) +
+    scale_color_manual(values = c("Did Not Occur" = "#344966",
+                                  "Occurred" = "#738B40")) +
+    scale_y_continuous(limits = c(0, 1),
+                       labels = scales::label_percent()) +
+    theme_minimal(base_size = 16) +
+    theme(legend.position = "bottom")})
+
+# Brier Score
+output$brier_score <- renderTable({
+  data_long |>
+    filter(total_vol > input$volThresh3) |>
+    group_by(horizon) |>
+    summarize(Markets = n_distinct(id),
+  Brier_Score = mean(error)) |>rename(Horizon = horizon)}, digits = 3)
+
+# AUC
+output$auc_score <- renderTable({
+  data_long |>
+  filter(total_vol > input$volThresh3) |>
+    group_by(horizon) |>
+ summarize(n_yes = sum(outcome == 1),
+           n_no = sum(outcome == 0),
+      rank_sum = sum(rank(price)[outcome == 1]) ) |>
+    mutate(AUC = if_else(n_yes > 0 & n_no > 0,(rank_sum - n_yes * (n_yes + 1)/2) / (n_yes *n_no), NA_real_)) |>
+    select(Horizon = horizon, AUC)}, digits = 3)
+```
