@@ -33,11 +33,15 @@ include-in-header:
 ```{r}
 #| context: setup
 
+
+# read libraries
 library(tidyverse)
 library(shiny)
 
+# read data
 data <- read_csv("polymarket_data_final.csv")
 
+# pivot data longer to have all rows with one price column
 data_long <- data |> 
   pivot_longer(cols = c(price_1week, price_2week, price_1month),
                names_to = "horizon",
@@ -149,6 +153,8 @@ The following graph shows the distribution of predicted probabilities for the se
 ::: {.card title="Controls" fill="false"}
 
 ```{r}
+# distribution inputs
+
 tagList(
   checkboxGroupInput("dist_horizon",
                      "Forecast Horizon:",
@@ -174,6 +180,8 @@ tagList(
 ::: {.card title="Probability Distribution by Final Outcome"}
 
 ```{r}
+# distribution plot
+
 plotOutput("distribution_plot", height = "570px")
 ```
 
@@ -204,6 +212,8 @@ The following graph maps Polymarket's predicted probabilities to the actual freq
 ::: {.card title="Controls" fill="false"}
 
 ```{r}
+# calibration inputs
+
 tagList(
   checkboxGroupInput("cal_horizon",
                      "Forecast Horizon:",
@@ -224,6 +234,8 @@ tagList(
 ::: {.card title="Calibration Plot"}
 
 ```{r}
+# calibration plot
+
 plotOutput("calibration_plot", height = "570px")
 ```
 
@@ -262,6 +274,8 @@ To evaluate predictive performance across different time horizons, we use two co
 ::: {.card title="Controls" fill="false"}
 
 ```{r}
+# convergence inputs
+
 sliderInput("volThresh3",
             "Minimum Trading Volume:",
             min = 0,
@@ -276,6 +290,8 @@ sliderInput("volThresh3",
 ::: {.card title="Convergence Plot by Outcome"}
 
 ```{r}
+# convergence plot
+
 plotOutput("convergence_plot", height = "570px")
 ```
 :::
@@ -287,6 +303,8 @@ plotOutput("convergence_plot", height = "570px")
 Lower scores indicate better prediction accuracy.
 
 ```{r}
+# brier output
+
 tableOutput("brier_score")
 ```
 
@@ -297,6 +315,8 @@ tableOutput("brier_score")
 Higher scores indicate better discrimination.
 
 ```{r}
+# auc output
+
 tableOutput("auc_score")
 ```
 
